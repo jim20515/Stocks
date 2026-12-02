@@ -18,7 +18,9 @@ const s = computed(() => summary.value as any)
 const filterCode = ref('')
 const filterProfitPct = ref<number | ''>('')
 const filterTradeType = ref<'all' | 'buy' | 'sell'>('all')
-const filterAccount = ref('')
+// undefined = 全帳；null = 明確未分配
+const filterAccount = ref<string | null | undefined>(undefined)
+const accountNames = computed(() => [...new Set<string>(allItems.value.map((h: any) => h.account?.trim()).filter(Boolean))].sort())
 
 const filteredItems = computed(() => {
   return allItems.value.filter((h: any) => {
@@ -26,7 +28,7 @@ const filteredItems = computed(() => {
     if (filterProfitPct.value !== '' && h.profitPct < Number(filterProfitPct.value)) return false
     if (filterTradeType.value === 'buy' && h.shares < 0) return false
     if (filterTradeType.value === 'sell' && h.shares >= 0) return false
-    if (filterAccount.value && !(h.account ?? '').includes(filterAccount.value)) return false
+    if (filterAccount.value !== undefined && (h.account?.trim() || null) !== filterAccount.value) return false
     return true
   })
 })
@@ -35,11 +37,11 @@ function clearFilters() {
   filterCode.value = ''
   filterProfitPct.value = ''
   filterTradeType.value = 'all'
-  filterAccount.value = ''
+  filterAccount.value = undefined
   currentPage.value = 1
 }
 
-const hasFilter = computed(() => filterCode.value || filterProfitPct.value !== '' || filterTradeType.value !== 'all' || filterAccount.value)
+const hasFilter = computed(() => filterCode.value || filterProfitPct.value !== '' || filterTradeType.value !== 'all' || filterAccount.value !== undefined)
 
 // 排序
 const sortKey = ref<string>('buyDate')
@@ -64,12 +66,7 @@ const sortedItems = computed(() => {
     if (av == null) return 1
     if (bv == null) return -1
     let cmp = typeof av === 'string' ? av.localeCompare(bv, 'zh-TW') : av - bv
-    // 交易日相同時，再依 createdAt（系統輸入時間）當次要排序，方向與主排序一致
-    if (cmp === 0 && sortKey.value === 'buyDate') {
-      const at = String(a.createdAt ?? '')
-      const bt = String(b.createdAt ?? '')
-      cmp = at < bt ? -1 : at > bt ? 1 : 0
-    }
+    if (!cmp && sortKey.value === 'buyDate') cmp = a.id - b.id
     return sortDir.value === 'asc' ? cmp : -cmp
   })
 })
@@ -126,7 +123,7 @@ async function confirmOk() {
   try {
     await confirmDialog.value.onOk()
     confirmDialog.value = null
-  } finally {
+  } catch (e: any) { toast.error(e?.data?.message ?? '刪除失敗') } finally {
     confirmLoading.value = false
   }
 }
@@ -194,8 +191,11 @@ async function refreshPrices() {
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-500 mb-1">帳戶</label>
-          <input v-model="filterAccount" type="text" placeholder="搜尋帳戶…" @input="currentPage = 1"
-            class="w-28 px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+          <select v-model="filterAccount" @change="currentPage = 1" class="w-28 px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg">
+            <option :value="undefined">全部帳戶</option>
+            <option :value="null">未分配</option>
+            <option v-for="name in accountNames" :key="name" :value="name">{{ name }}</option>
+          </select>
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-500 mb-1">交易類型</label>
@@ -368,7 +368,7 @@ async function refreshPrices() {
               </td>
               <td class="px-4 py-3.5 text-slate-500 text-xs">
                 {{ h.buyDate }}
-                <span v-if="h.account" class="block mt-0.5 text-indigo-400">{{ h.account }}</span>
+                <span class="block mt-0.5 text-indigo-400">{{ h.account || '未分配' }}</span>
               </td>
               <td class="px-4 py-3.5">
                 <div class="flex items-center gap-2 justify-end">
@@ -440,7 +440,7 @@ async function refreshPrices() {
             <div class="flex justify-between gap-2"><span class="text-slate-400">交易日</span><span class="text-slate-600">{{ h.buyDate }}</span></div>
           </div>
           <div class="flex items-center justify-between mt-2.5">
-            <span class="text-xs text-indigo-400">{{ h.account || '' }}</span>
+            <span class="text-xs text-indigo-400">{{ h.account || '未分配' }}</span>
             <div class="flex items-center gap-1">
               <button @click="openCopyModal(h)" title="複製到新增" class="p-1.5 rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>

@@ -10,14 +10,7 @@ export default defineEventHandler(async (event) => {
   if (!accountName) throw createError({ statusCode: 400, message: '名稱不可空白' })
   if (accountName.length > 40) throw createError({ statusCode: 400, message: '帳戶名稱過長' })
 
-  // 先查舊名稱，以便同步更新持股記錄
-  const { data: old } = await client
-    .from('portfolio_accounts')
-    .select('name')
-    .eq('id', id)
-    .eq('user_id', userId)
-    .single()
-
+  await guardAccountEdit(client, userId, id, accountName)
   const { error } = await client
     .from('portfolio_accounts')
     .update({ name: accountName })
@@ -25,15 +18,6 @@ export default defineEventHandler(async (event) => {
     .eq('user_id', userId)
 
   if (error) throw createError({ statusCode: 500, message: error.message })
-
-  // 同步更新持股記錄裡的帳戶名稱
-  if (old?.name && old.name !== accountName) {
-    await client
-      .from('stock_holdings')
-      .update({ account: accountName })
-      .eq('user_id', userId)
-      .eq('account', old.name)
-  }
 
   return { success: true }
 })

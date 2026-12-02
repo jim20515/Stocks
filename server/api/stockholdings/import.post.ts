@@ -1,4 +1,6 @@
 import { adjustTradesForSplits, recordSplitTradeOriginals } from '~~/server/utils/splitTrades'
+import { tradeAccount } from '~~/server/utils/accountGuard'
+import { validateTrades } from '~~/server/utils/holdingLedger'
 
 export default defineEventHandler(async (event) => {
   const userId = await requireUser(event)
@@ -14,6 +16,7 @@ export default defineEventHandler(async (event) => {
     const name = String(h.stockName ?? '').trim()
     if (!name || name.length > 60) throw createError({ statusCode: 400, message: '匯入資料含無效股票名稱' })
     const shares = finiteNumber(h.shares, '股數', -1_000_000_000, 1_000_000_000)
+    if (!Number.isInteger(shares)) throw createError({ statusCode: 400, message: '股數必須是整數' })
     if (shares === 0) throw createError({ statusCode: 400, message: '匯入資料含 0 股交易' })
     return {
       user_id: userId,
@@ -24,12 +27,14 @@ export default defineEventHandler(async (event) => {
       buy_date: normalizeDate(h.buyDate, '交易日期'),
       leverage_multiplier: finiteNumber(h.leverageMultiplier ?? 1, '持股類型', 0, 2),
       watermark_price: h.watermarkPrice ? finiteNumber(h.watermarkPrice, '水位價', 0, 10_000_000) : null,
-      account: h.account ? String(h.account).trim().slice(0, 40) : null,
+      account: tradeAccount(h.account),
     }
   })
 
   // 交易日在已套用分割的基準日以前 → 依分割換算股數與價格
   const adj = await adjustTradesForSplits(client, userId, rows)
+  // 換算分割後再檢查超賣（任一筆或後續既有交易超賣 → 整批不寫入）
+  await validateTrades(client, userId, rows)
 
   const { data, error } = await client.from('stock_holdings').insert(rows).select('id')
   if (error) throw createError({ statusCode: 500, message: error.message })
