@@ -88,12 +88,15 @@ async function addAccount() {
 async function deleteAccount(id: number) {
   if (isGuest.value) return promptLogin()
   if (!confirm('確定刪除此帳戶別名？')) return
-  await $fetch(`/api/accounts/${id}`, {
-    method: 'DELETE',
-    headers: authHeaders.value as HeadersInit,
-  })
-  await refresh()
-  refreshKey.value++
+  error.value = ''
+  try {
+    await $fetch(`/api/accounts/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders.value as HeadersInit,
+    })
+    await refresh()
+    refreshKey.value++
+  } catch (e: any) { error.value = e?.data?.message ?? '帳戶變更失敗' }
 }
 
 function startEdit(acc: { id: number; name: string }) {
@@ -109,14 +112,17 @@ function cancelEdit() {
 
 async function saveEdit(id: number) {
   if (!editingName.value.trim()) return
-  await $fetch(`/api/accounts/${id}`, {
-    method: 'PATCH',
-    headers: authHeaders.value as HeadersInit,
-    body: { name: editingName.value.trim() },
-  })
-  editingId.value = null
-  await refresh()
-  refreshKey.value++
+  error.value = ''
+  try {
+    await $fetch(`/api/accounts/${id}`, {
+      method: 'PATCH',
+      headers: authHeaders.value as HeadersInit,
+      body: { name: editingName.value.trim() },
+    })
+    editingId.value = null
+    await refresh()
+    refreshKey.value++
+  } catch (e: any) { error.value = e?.data?.message ?? '帳戶變更失敗' }
 }
 </script>
 

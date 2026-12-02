@@ -39,6 +39,16 @@ export function accountKey(account: string | null | undefined): string {
   return (account ?? '').trim()
 }
 
+/** 代號正規化：去除前後空白並轉大寫（"abc " 與 "ABC" 視為同一檔） */
+export function codeKey(code: string | null | undefined): string {
+  return String(code ?? '').trim().toUpperCase()
+}
+
+/** 帳本分組 key：帳戶 × 代號 */
+export function positionKey(account: string | null | undefined, code: string | null | undefined): string {
+  return `${accountKey(account)}\u0000${codeKey(code)}`
+}
+
 /** 依 交易日 → id 排序（不改動原陣列） */
 export function sortTrades<T extends CostTrade>(rows: T[]): T[] {
   return [...rows].sort((a, b) => {
@@ -53,14 +63,10 @@ export function sortTrades<T extends CostTrade>(rows: T[]): T[] {
 export class CostLedger {
   readonly positions = new Map<string, Position>()
 
-  private key(account: string, code: string) {
-    return `${account}\u0000${code}`
-  }
-
   get(account: string | null | undefined, code: string): Position {
     const acct = accountKey(account)
-    const c = code.toUpperCase()
-    const k = this.key(acct, c)
+    const c = codeKey(code)
+    const k = positionKey(acct, c)
     let p = this.positions.get(k)
     if (!p) {
       p = { account: acct, code: c, totalCost: 0, totalShares: 0 }
@@ -125,4 +131,30 @@ export function computeCostBasis(rows: CostTrade[]): CostBasisResult {
  *  每日漲跌 = 今日市值 − 昨日市值 − 這個值，才會只反映股價變動。 */
 export function tradeCashFlow(rows: CostTrade[]): number {
   return rows.reduce((s, h) => s + Number(h.shares) * Number(h.average_cost), 0)
+}
+
+export interface Oversell {
+  trade: CostTrade
+  account: string
+  code: string
+  /** 賣出當下可用股數 */
+  available: number
+  /** 賣出股數（正數） */
+  selling: number
+}
+
+/** 找出第一筆超賣（賣出股數大於該帳戶當下庫存）的交易；沒有則回傳 null。
+ *  計算路徑（computeCostBasis）對超賣不報錯，寫入前由這裡把關。 */
+export function findOversell(rows: CostTrade[]): Oversell | null {
+  const held = new Map<string, number>()
+  for (const h of sortTrades(rows)) {
+    const k = positionKey(h.account, h.stock_code)
+    const available = held.get(k) ?? 0
+    const shares = Number(h.shares)
+    if (shares < 0 && available + shares < 0) {
+      return { trade: h, account: accountKey(h.account), code: codeKey(h.stock_code), available, selling: -shares }
+    }
+    held.set(k, available + shares)
+  }
+  return null
 }

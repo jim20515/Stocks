@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computeCostBasis, positionKey, type CostTrade } from '../../server/utils/costBasis'
 const route = useRoute()
 const { user, clearSession, authHeaders } = useAuth()
 const { isGuest, promptLogin, showLoginPrompt } = useGuestGate()
@@ -277,7 +278,7 @@ const lookingUp = ref(false)
 const lookupError = ref('')
 const isCostFocused = ref(false)
 
-const form = ref({ stockCode: '', stockName: '', shares: '', averageCost: '', costBasis: '', buyDate: today(), leverageMultiplier: 1, watermarkPrice: '', tradeType: 'buy' as 'buy' | 'sell', account: '' })
+const form = ref({ stockCode: '', stockName: '', shares: '', averageCost: '', buyDate: today(), leverageMultiplier: 1, watermarkPrice: '', tradeType: 'buy' as 'buy' | 'sell', account: '' })
 
 const refreshKey = useState('portfolioRefreshKey', () => 0)
 
@@ -293,6 +294,40 @@ watch(showModal, async (open) => {
   }
 })
 
+// 賣出預覽：依「所選帳戶 × 代號」在交易日（含同日排在前面的交易）之前的帳本，
+// 用 costBasis.ts 算出賣出前庫存、移動加權平均成本與預估已實現損益（與後端口徑一致）
+type LedgerRow = CostTrade & { id: number; buy_date: string }
+const ledger = ref<LedgerRow[] | null>(null)
+const ledgerError = ref('')
+watch([showModal, refreshKey, user], async ([open], _, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  ledger.value = null
+  ledgerError.value = ''
+  if (!open) return
+  try {
+    const rows = await ($authFetch as any)('/api/stockholdings')
+    if (active) ledger.value = rows
+  } catch (e: any) {
+    if (active) ledgerError.value = `無法取得帳戶交易：${e?.data?.message ?? e?.message ?? '未知錯誤'}`
+  }
+})
+const sellPreview = computed(() => {
+  const f = form.value
+  if (!ledger.value || !f.buyDate || !f.stockCode.trim()) return null
+  const key = positionKey(f.account, f.stockCode)
+  const id = editingId.value ?? Infinity
+  const prior = ledger.value.filter(h => h.id !== editingId.value && positionKey(h.account, h.stock_code) === key &&
+    (h.buy_date < f.buyDate || (h.buy_date === f.buyDate && h.id < id)))
+  const p = computeCostBasis(prior).ledger.open()[0]
+  const shares = p?.totalShares ?? 0
+  const avg = p ? p.totalCost / p.totalShares : null
+  const qty = Number(f.shares)
+  const price = Number(f.averageCost)
+  const gain = avg != null && f.averageCost !== '' && Number.isFinite(price) && qty > 0 && qty <= shares ? (price - avg) * qty : null
+  return { shares, avg, gain }
+})
+
 function fillFormFromHolding(holding: any) {
   const isSell = holding.shares < 0
   form.value = {
@@ -300,7 +335,6 @@ function fillFormFromHolding(holding: any) {
     stockName: holding.stockName,
     shares: String(Math.abs(holding.shares)),
     averageCost: holding.averageCost,
-    costBasis: holding.costBasis ? String(holding.costBasis) : '',
     buyDate: holding.buyDate,
     leverageMultiplier: holding.leverageMultiplier ?? 1,
     watermarkPrice: holding.watermarkPrice ?? '',
@@ -340,7 +374,7 @@ async function openModal() {
 function closeModal() {
   showModal.value = false
   editingId.value = null
-  form.value = { stockCode: '', stockName: '', shares: '', averageCost: '', costBasis: '', buyDate: today(), leverageMultiplier: 1, watermarkPrice: '', tradeType: 'buy', account: '' }
+  form.value = { stockCode: '', stockName: '', shares: '', averageCost: '', buyDate: today(), leverageMultiplier: 1, watermarkPrice: '', tradeType: 'buy', account: '' }
   lookupError.value = ''
 }
 
@@ -358,36 +392,6 @@ function inferLeverage(code: string): number {
   return 1
 }
 
-// 賣出參考均成本：依「所選帳戶」該股目前的移動加權平均成本（與持股管理的實現損益口徑一致）
-let sellPositions: any[] | null = null
-// 編輯既有賣出時保留該筆「賣出當下」的均成本（由 summary 計算），不以目前持倉覆蓋
-async function refreshSellCostBasis(reload = true) {
-  if (editingId.value) return
-  const code = form.value.stockCode.trim().toUpperCase()
-  if (form.value.tradeType !== 'sell' || !code) {
-    form.value.costBasis = ''
-    return
-  }
-  try {
-    if (reload || !sellPositions) {
-      const summary = await ($authFetch as any)<any>('/api/stockholdings/summary')
-      sellPositions = summary?.positions ?? []
-    }
-    const acct = form.value.account?.trim() || null
-    const pos = (sellPositions ?? []).find((p: any) => p.stockCode.toUpperCase() === code && (p.account ?? null) === acct)
-    form.value.costBasis = pos ? String(pos.averageCost) : ''
-  } catch (e: any) {
-    form.value.costBasis = ''
-    toast.error(`無法取得均成本：${e?.data?.message ?? e?.message ?? '未知錯誤'}`)
-  }
-}
-
-watch(() => [form.value.account, form.value.tradeType], () => {
-  if (editingId.value) return
-  if (form.value.tradeType === 'sell' && form.value.stockCode.trim()) refreshSellCostBasis(false)
-  else form.value.costBasis = ''
-})
-
 async function onCodeBlur() {
   const code = form.value.stockCode.trim()
   if (!code) return
@@ -396,9 +400,10 @@ async function onCodeBlur() {
   lookingUp.value = true
   try {
     const data = await ($authFetch as any)<any>(`/api/stockholdings/lookup/${code}`)
+    if (form.value.stockCode.trim() !== code || !showModal.value) return
     form.value.stockName = data.name
-    if (data.price) form.value.averageCost = data.price
-    await refreshSellCostBasis()
+    // 只在價格欄空白時帶入現價，不覆寫使用者手填的價格
+    if (data.price && !editingId.value && !form.value.averageCost) form.value.averageCost = String(data.price)
   } catch {
     lookupError.value = '查無此代號'
   } finally {
@@ -420,11 +425,16 @@ async function submitForm() {
     account: form.value.account?.trim() || null,
   }
   let splitNotes: string[] = []
-  if (editingId.value) {
-    await ($authFetch as any)(`/api/stockholdings/${editingId.value}`, { method: 'PUT', body: payload })
-  } else {
-    const res = await ($authFetch as any)('/api/stockholdings', { method: 'POST', body: payload })
-    splitNotes = res?.splitNotes ?? []
+  try {
+    if (editingId.value) {
+      await ($authFetch as any)(`/api/stockholdings/${editingId.value}`, { method: 'PUT', body: payload })
+    } else {
+      const res = await ($authFetch as any)('/api/stockholdings', { method: 'POST', body: payload })
+      splitNotes = res?.splitNotes ?? []
+    }
+  } catch (e: any) {
+    toast.error(e?.data?.message ?? '儲存失敗')
+    return
   }
   refreshKey.value++
   toast.success(editingId.value ? '已儲存變更' : (splitNotes.length ? `已新增交易：${splitNotes.join('；')}` : '已新增交易'), splitNotes.length ? 6000 : undefined)
@@ -574,7 +584,7 @@ async function submitForm() {
           <p class="text-xs font-medium text-slate-500 shrink-0">歸屬帳戶</p>
           <select v-model="importAccount"
             class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300">
-            <option value="">不指定</option>
+            <option value="">未分配</option>
             <option v-for="acc in (accountList ?? [])" :key="acc.id" :value="acc.name">{{ acc.name }}</option>
           </select>
         </div>
@@ -714,8 +724,6 @@ async function submitForm() {
               <div>
                 <label class="block text-xs font-medium text-slate-600 mb-1.5">
                   {{ form.tradeType === 'sell' ? '賣出價格（每股）' : '平均成本（每股）' }}
-                  <span v-if="form.tradeType === 'sell' && form.costBasis" class="ml-1 font-normal text-slate-400">均成本 {{ Number(form.costBasis).toLocaleString('zh-TW') }}</span>
-                  <span v-else-if="form.averageCost && !editingId" class="ml-1 font-normal text-indigo-400">← 已帶入現價</span>
                 </label>
                 <input
                   :value="isCostFocused ? form.averageCost : (form.averageCost !== '' ? Number(form.averageCost).toLocaleString('zh-TW') : '')"
@@ -745,10 +753,14 @@ async function submitForm() {
               <label class="block text-xs font-medium text-slate-600 mb-1.5">帳戶（選填）</label>
               <select v-model="form.account"
                 class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white">
-                <option value="">不指定</option>
+                <option value="">未分配</option>
                 <option v-for="acc in (accountList ?? [])" :key="acc.id" :value="acc.name">{{ acc.name }}</option>
               </select>
-              <p class="text-xs text-slate-400 mt-1.5">選擇帳戶會讓總成本在賣出的時候分別帳戶計算</p>
+              <p v-if="form.tradeType === 'sell'" class="text-xs text-slate-600 mt-1.5" aria-live="polite">
+                <template v-if="sellPreview">賣出前庫存 {{ sellPreview.shares.toLocaleString('zh-TW') }} 股 · 均價 {{ sellPreview.avg?.toLocaleString('zh-TW', { maximumFractionDigits: 4 }) ?? '—' }} · 預估已實現 <span :class="sellPreview.gain == null || sellPreview.gain === 0 ? 'text-slate-400' : sellPreview.gain > 0 ? 'text-red-500' : 'text-green-600'">{{ sellPreview.gain == null ? '—' : Math.round(sellPreview.gain).toLocaleString('zh-TW') }}</span><span v-if="Number(form.shares) > sellPreview.shares" class="text-red-500">（庫存不足）</span></template>
+                <template v-else>{{ ledgerError || '輸入代號與交易日後顯示賣出前庫存與均價' }}</template>
+              </p>
+              <p v-else class="text-xs text-slate-400 mt-1.5">成本依帳戶分開計算（移動加權平均）</p>
             </div>
       </div>
 
