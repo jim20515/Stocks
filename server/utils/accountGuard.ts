@@ -1,5 +1,5 @@
-// 帳戶名稱防呆：同名、保留名稱拒絕；已關聯交易（含已清倉）的帳戶不可改名、刪除或合併。
-import { userTrades } from './holdingLedger'
+// 帳戶名稱防呆：同用戶同名、保留名稱拒絕。
+// 改名時由 accounts/[id].patch 一併更新該帳戶所有交易的帳戶名稱。
 
 export function tradeAccount(value: unknown) {
   if (value == null || value === '') return null
@@ -21,10 +21,5 @@ export async function guardAccountEdit(client: any, userId: string, id?: number,
   if (id !== undefined && !old) throw createError({ statusCode: 404, message: '帳戶不存在' })
   if (next && (['未指定', '不指定', '未分配', '全部帳戶'].includes(next) || list.some(a => a.id !== id && a.name.trim() === next))) {
     throw createError({ statusCode: 409, message: '帳戶名稱重複或為保留名稱' })
-  }
-  if (old && next === old.name) return
-  const history = await userTrades(client, userId)
-  if (history.some(h => h.account?.trim() && (h.account.trim() === old?.name.trim() || h.account.trim() === next))) {
-    throw createError({ statusCode: 409, message: '名稱已關聯交易（含已清倉），不可改名、刪除或合併' })
   }
 }

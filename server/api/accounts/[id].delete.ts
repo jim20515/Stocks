@@ -4,7 +4,6 @@ export default defineEventHandler(async (event) => {
   const client = useDb(token)
   const id = Number(getRouterParam(event, 'id'))
 
-  await guardAccountEdit(client, userId, id)
   const { error } = await client
     .from('portfolio_accounts')
     .delete()
