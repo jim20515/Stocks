@@ -59,7 +59,7 @@ const profitClass = (n: number) => n > 0 ? 'text-red-500' : n < 0 ? 'text-green-
       <div>
         <h2 class="text-lg font-bold text-slate-800">使用者資訊</h2>
         <p class="text-xs text-slate-400 mt-0.5">
-          各帳號的總成本／總市值／未實現損益／實現損益（僅顯示，管理員可見）
+          各帳號的總成本／總市值／未實現損益／已實現損益（僅顯示，管理員可見）
           <span v-if="priceDate" class="ml-1">· 股價時間 {{ priceDate }}</span>
         </p>
       </div>
