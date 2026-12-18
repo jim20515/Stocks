@@ -118,7 +118,7 @@ const profitClass = (n: number) => n > 0 ? 'text-red-500' : n < 0 ? 'text-green-
                 未實現損益 <span class="ml-1 opacity-50">{{ sortIcon('unrealizedProfit') }}</span>
               </th>
               <th class="text-right px-5 py-3 text-xs font-medium text-slate-500 cursor-pointer select-none hover:text-indigo-600" @click="toggleSort('realizedProfit')">
-                實現損益 <span class="ml-1 opacity-50">{{ sortIcon('realizedProfit') }}</span>
+                已實現損益 <span class="ml-1 opacity-50">{{ sortIcon('realizedProfit') }}</span>
               </th>
             </tr>
           </thead>
@@ -148,7 +148,7 @@ const profitClass = (n: number) => n > 0 ? 'text-red-500' : n < 0 ? 'text-green-
             <div class="flex justify-between gap-2"><span class="text-slate-400">總成本</span><span class="tabular-nums text-slate-600">{{ money(u.totalCost) }}</span></div>
             <div class="flex justify-between gap-2"><span class="text-slate-400">總市值</span><span class="tabular-nums text-slate-800 font-medium">{{ money(u.totalValue) }}</span></div>
             <div class="flex justify-between gap-2"><span class="text-slate-400">未實現損益</span><span class="tabular-nums font-medium" :class="profitClass(u.unrealizedProfit)">{{ u.unrealizedProfit > 0 ? '+' : '' }}{{ money(u.unrealizedProfit) }}</span></div>
-            <div class="flex justify-between gap-2"><span class="text-slate-400">實現損益</span><span class="tabular-nums font-medium" :class="profitClass(u.realizedProfit)">{{ u.realizedProfit > 0 ? '+' : '' }}{{ money(u.realizedProfit) }}</span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-400">已實現損益</span><span class="tabular-nums font-medium" :class="profitClass(u.realizedProfit)">{{ u.realizedProfit > 0 ? '+' : '' }}{{ money(u.realizedProfit) }}</span></div>
           </div>
         </div>
       </div>

@@ -14,6 +14,7 @@ const icon = (d: string) => () => h('svg', { fill: 'none', stroke: 'currentColor
 const statCards = computed(() => {
   const s = summary.value as any
   const profit = s?.totalProfit ?? 0
+  const realized = s?.totalRealizedProfit ?? 0
   return [
     {
       label: '總資產', value: s ? '' + (Number(s.totalValue) + Number(s.cashAmount ?? 0)).toLocaleString() : '—',
@@ -36,12 +37,21 @@ const statCards = computed(() => {
       iconBg: 'bg-blue-50', iconColor: 'text-blue-600', badge: null, badgeClass: '',
     },
     {
-      label: '總損益', value: s ? (profit >= 0 ? '+' : '') + Number(profit).toLocaleString() : '—',
+      label: '未實現損益', value: s ? (profit >= 0 ? '+' : '') + Number(profit).toLocaleString() : '—',
       badge: s ? (s.totalProfitPct >= 0 ? '+' : '') + s.totalProfitPct + '%' : null,
       badgeClass: profit >= 0 ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-700',
       icon: icon('M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10'),
       iconBg: profit >= 0 ? 'bg-red-50' : 'bg-green-50',
       iconColor: profit >= 0 ? 'text-red-500' : 'text-green-600',
+      valueClass: profit >= 0 ? 'text-red-500' : 'text-green-600',
+    },
+    {
+      label: '已實現損益', value: s ? (realized >= 0 ? '+' : '') + Number(realized).toLocaleString() : '—',
+      badge: null, badgeClass: '',
+      icon: icon('M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10'),
+      iconBg: realized >= 0 ? 'bg-red-50' : 'bg-green-50',
+      iconColor: realized >= 0 ? 'text-red-500' : 'text-green-600',
+      valueClass: realized >= 0 ? 'text-red-500' : 'text-green-600',
     },
   ]
 })
@@ -66,7 +76,7 @@ function pct(h: any) {
 
 <template>
   <div class="space-y-6">
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-4">
       <div v-for="card in statCards" :key="card.label"
         class="bg-white rounded-xl p-5 border border-slate-200">
         <div class="flex items-start justify-between mb-4">
@@ -77,7 +87,7 @@ function pct(h: any) {
             {{ card.badge }}
           </span>
         </div>
-        <p class="text-xl font-bold text-slate-800 truncate">{{ card.value }}</p>
+        <p class="text-xl font-bold truncate" :class="card.valueClass ?? 'text-slate-800'">{{ card.value }}</p>
         <p class="text-xs text-slate-400 mt-0.5">{{ card.label }}</p>
       </div>
     </div>

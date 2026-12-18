@@ -4,9 +4,14 @@ const { authHeaders } = useAuth()
 const { isGuest, promptLogin } = useGuestGate()
 const { data, refresh } = await useAppData('/api/portfolio/beta-summary', { key: 'beta-summary' }, DEMO_BETA)
 const { data: accData, refresh: refreshAcc } = await useAppData<any>('/api/portfolio/account-holdings', { key: 'account-holdings' }, null)
+// 已實現／未實現損益：重用持股管理頁同一支 API（server 端 WACC 計算），不另寫邏輯
+const { data: summary, refresh: refreshSummary } = await useAppData('/api/stockholdings/summary', { key: 'allocation-summary' }, DEMO_SUMMARY)
 usePullToRefresh(refresh)
 
-watch(refreshKey, () => { refresh(); refreshAcc() })
+watch(refreshKey, () => { refresh(); refreshAcc(); refreshSummary() })
+
+const unrealized = computed(() => Number((summary.value as any)?.totalProfit ?? 0))
+const realized = computed(() => Number((summary.value as any)?.totalRealizedProfit ?? 0))
 
 const d = computed(() => data.value as any)
 
@@ -60,7 +65,7 @@ function money(v: any) { return Number(v).toLocaleString('zh-TW') }
 const refreshing = ref(false)
 async function refreshPrices() {
   refreshing.value = true
-  try { await Promise.all([refresh(), refreshAcc()]) } finally { refreshing.value = false }
+  try { await Promise.all([refresh(), refreshAcc(), refreshSummary()]) } finally { refreshing.value = false }
 }
 
 const betaDiffClass = computed(() => {
@@ -210,7 +215,7 @@ function goPage(p: number) {
     </div>
 
     <!-- 目前 vs 目標 概覽 -->
-    <div v-if="d" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div v-if="d" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       <div class="bg-white rounded-xl p-5 border border-slate-200">
         <p class="text-xs text-slate-400 mb-1">總資產</p>
         <p class="text-xl font-bold text-slate-800">NT$ {{ money(d.totalValue) }}</p>
@@ -234,6 +239,20 @@ function goPage(p: number) {
         <p class="text-xs text-slate-400 mb-1">現金部位</p>
         <p class="text-xl font-bold text-slate-800">NT$ {{ money(d.cash.amount) }}</p>
         <p class="text-xs text-slate-400 mt-0.5">佔比 {{ pct(d.cash.allocation) }}</p>
+      </div>
+      <div class="bg-white rounded-xl p-5 border border-slate-200"
+        :class="realized >= 0 ? 'border-l-4 border-l-red-300' : 'border-l-4 border-l-green-400'">
+        <p class="text-xs text-slate-400 mb-1">已實現損益</p>
+        <p class="text-xl font-bold" :class="realized >= 0 ? 'text-red-500' : 'text-green-600'">
+          {{ realized >= 0 ? '+' : '' }}{{ money(realized) }}
+        </p>
+      </div>
+      <div class="bg-white rounded-xl p-5 border border-slate-200"
+        :class="unrealized >= 0 ? 'border-l-4 border-l-red-400' : 'border-l-4 border-l-green-500'">
+        <p class="text-xs text-slate-400 mb-1">未實現損益</p>
+        <p class="text-xl font-bold" :class="unrealized >= 0 ? 'text-red-500' : 'text-green-600'">
+          {{ unrealized >= 0 ? '+' : '' }}{{ money(unrealized) }}
+        </p>
       </div>
     </div>
 

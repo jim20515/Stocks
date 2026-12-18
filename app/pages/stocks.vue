@@ -165,7 +165,7 @@ async function refreshPrices() {
       </div>
       <div class="bg-white rounded-xl p-3 sm:p-5 border border-slate-200"
         :class="(s.totalRealizedProfit ?? 0) >= 0 ? 'border-l-4 border-l-red-300' : 'border-l-4 border-l-green-400'">
-        <p class="text-xs text-slate-400 mb-1">實現損益</p>
+        <p class="text-xs text-slate-400 mb-1">已實現損益</p>
         <p class="text-sm sm:text-xl font-bold truncate"
           :class="(s.totalRealizedProfit ?? 0) >= 0 ? 'text-red-500' : 'text-green-600'">
           {{ (s.totalRealizedProfit ?? 0) >= 0 ? '+' : '' }}{{ money(s.totalRealizedProfit ?? 0) }}
