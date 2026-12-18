@@ -15,6 +15,7 @@ const statCards = computed(() => {
   const s = summary.value as any
   const profit = s?.totalProfit ?? 0
   const realized = s?.totalRealizedProfit ?? 0
+  const total = Number(profit) + Number(realized)
   return [
     {
       label: '總資產', value: s ? '' + (Number(s.totalValue) + Number(s.cashAmount ?? 0)).toLocaleString() : '—',
@@ -53,6 +54,15 @@ const statCards = computed(() => {
       iconColor: realized >= 0 ? 'text-red-500' : 'text-green-600',
       valueClass: realized >= 0 ? 'text-red-500' : 'text-green-600',
     },
+    {
+      // 總損益 = 未實現損益 + 已實現損益
+      label: '總損益', value: s ? (total >= 0 ? '+' : '') + Number(total).toLocaleString() : '—',
+      badge: null, badgeClass: '',
+      icon: icon('M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z'),
+      iconBg: total >= 0 ? 'bg-red-50' : 'bg-green-50',
+      iconColor: total >= 0 ? 'text-red-500' : 'text-green-600',
+      valueClass: total >= 0 ? 'text-red-500' : 'text-green-600',
+    },
   ]
 })
 
@@ -76,7 +86,7 @@ function pct(h: any) {
 
 <template>
   <div class="space-y-6">
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-4">
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
       <div v-for="card in statCards" :key="card.label"
         class="bg-white rounded-xl p-5 border border-slate-200">
         <div class="flex items-start justify-between mb-4">

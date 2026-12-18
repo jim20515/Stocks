@@ -12,6 +12,7 @@ watch(refreshKey, () => { refresh(); refreshAcc(); refreshSummary() })
 
 const unrealized = computed(() => Number((summary.value as any)?.totalProfit ?? 0))
 const realized = computed(() => Number((summary.value as any)?.totalRealizedProfit ?? 0))
+const totalPnl = computed(() => unrealized.value + realized.value)
 
 const d = computed(() => data.value as any)
 
@@ -215,7 +216,7 @@ function goPage(p: number) {
     </div>
 
     <!-- 目前 vs 目標 概覽 -->
-    <div v-if="d" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div v-if="d" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="bg-white rounded-xl p-5 border border-slate-200">
         <p class="text-xs text-slate-400 mb-1">總資產</p>
         <p class="text-xl font-bold text-slate-800">NT$ {{ money(d.totalValue) }}</p>
@@ -241,17 +242,25 @@ function goPage(p: number) {
         <p class="text-xs text-slate-400 mt-0.5">佔比 {{ pct(d.cash.allocation) }}</p>
       </div>
       <div class="bg-white rounded-xl p-5 border border-slate-200"
+        :class="unrealized >= 0 ? 'border-l-4 border-l-red-400' : 'border-l-4 border-l-green-500'">
+        <p class="text-xs text-slate-400 mb-1">未實現損益</p>
+        <p class="text-xl font-bold" :class="unrealized >= 0 ? 'text-red-500' : 'text-green-600'">
+          {{ unrealized >= 0 ? '+' : '' }}{{ money(unrealized) }}
+        </p>
+      </div>
+      <div class="bg-white rounded-xl p-5 border border-slate-200"
         :class="realized >= 0 ? 'border-l-4 border-l-red-300' : 'border-l-4 border-l-green-400'">
         <p class="text-xs text-slate-400 mb-1">已實現損益</p>
         <p class="text-xl font-bold" :class="realized >= 0 ? 'text-red-500' : 'text-green-600'">
           {{ realized >= 0 ? '+' : '' }}{{ money(realized) }}
         </p>
       </div>
+      <!-- 總損益 = 未實現損益 + 已實現損益 -->
       <div class="bg-white rounded-xl p-5 border border-slate-200"
-        :class="unrealized >= 0 ? 'border-l-4 border-l-red-400' : 'border-l-4 border-l-green-500'">
-        <p class="text-xs text-slate-400 mb-1">未實現損益</p>
-        <p class="text-xl font-bold" :class="unrealized >= 0 ? 'text-red-500' : 'text-green-600'">
-          {{ unrealized >= 0 ? '+' : '' }}{{ money(unrealized) }}
+        :class="totalPnl >= 0 ? 'border-l-4 border-l-red-500' : 'border-l-4 border-l-green-600'">
+        <p class="text-xs text-slate-400 mb-1">總損益</p>
+        <p class="text-xl font-bold" :class="totalPnl >= 0 ? 'text-red-500' : 'text-green-600'">
+          {{ totalPnl >= 0 ? '+' : '' }}{{ money(totalPnl) }}
         </p>
       </div>
     </div>

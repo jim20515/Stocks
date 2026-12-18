@@ -13,6 +13,8 @@ watch(refreshKey, () => refresh())
 
 const allItems = computed(() => (summary.value as any)?.items ?? [])
 const s = computed(() => summary.value as any)
+// 總損益 = 未實現損益 + 已實現損益
+const totalPnl = computed(() => Number(s.value?.totalProfit ?? 0) + Number(s.value?.totalRealizedProfit ?? 0))
 
 // 篩選
 const filterCode = ref('')
@@ -139,7 +141,7 @@ async function refreshPrices() {
 
 <template>
   <div class="space-y-5">
-    <div v-if="s" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div v-if="s" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
       <div class="bg-white rounded-xl p-3 sm:p-5 border border-slate-200">
         <p class="text-xs text-slate-400 mb-1">總成本</p>
         <p class="text-sm sm:text-xl font-bold text-slate-800 truncate">{{ money(s.totalCost) }}</p>
@@ -169,6 +171,14 @@ async function refreshPrices() {
         <p class="text-sm sm:text-xl font-bold truncate"
           :class="(s.totalRealizedProfit ?? 0) >= 0 ? 'text-red-500' : 'text-green-600'">
           {{ (s.totalRealizedProfit ?? 0) >= 0 ? '+' : '' }}{{ money(s.totalRealizedProfit ?? 0) }}
+        </p>
+      </div>
+      <!-- 總損益 = 未實現損益 + 已實現損益 -->
+      <div class="col-span-2 sm:col-span-1 bg-white rounded-xl p-3 sm:p-5 border border-slate-200"
+        :class="totalPnl >= 0 ? 'border-l-4 border-l-red-500' : 'border-l-4 border-l-green-600'">
+        <p class="text-xs text-slate-400 mb-1">總損益</p>
+        <p class="text-sm sm:text-xl font-bold truncate" :class="totalPnl >= 0 ? 'text-red-500' : 'text-green-600'">
+          {{ totalPnl >= 0 ? '+' : '' }}{{ money(totalPnl) }}
         </p>
       </div>
     </div>
